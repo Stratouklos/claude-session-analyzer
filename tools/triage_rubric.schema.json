@@ -1,0 +1,26 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string"},
+      "is_correction": {"type": "boolean"},
+      "class": {"type": "string", "enum": ["A", "A-comments", "B"]},
+      "kind": {
+        "type": "string",
+        "enum": [
+          "ignored_instruction", "scope_creep", "over_engineering",
+          "premature_action", "wrong_approach", "incomplete", "bad_assumption",
+          "inefficient_process", "lost_context", "code_comment_quality",
+          "verbosity", "hedging", "wrong_voice", "recap_padding",
+          "false_confidence", "unrequested_summary", "not_a_correction"
+        ]
+      },
+      "repeat_signal": {"type": "boolean"},
+      "confidence": {"type": "number"},
+      "quote": {"type": "string"},
+      "one_line": {"type": "string"}
+    },
+    "required": ["id", "is_correction", "class", "kind", "repeat_signal", "confidence", "quote", "one_line"]
+  }
+}

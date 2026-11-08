@@ -31,22 +31,24 @@ import judge_backends  # noqa: E402
 import redact  # noqa: E402
 
 
-def generate(model, prompt, timeout=900):
-    return judge_backends.generate(model, prompt, timeout)
+def generate(model, prompt, timeout=900, fmt=None):
+    return judge_backends.generate(model, prompt, timeout, fmt)
 
 
 def extract_json(text):
     """Pull the first JSON array or object out of a model reply, tolerating
     markdown fences and surrounding prose."""
     text = text.strip()
-    # Strip ```json ... ``` fences.
+    # Parse the bare reply first: a fence inside a string value must not trigger fence-stripping. strict=False tolerates raw newlines a weak model leaves in strings.
+    try:
+        return json.loads(text, strict=False)
+    except ValueError:
+        pass
+    # Only a non-JSON reply (prose-wrapped) reaches here: strip a ```json ... ``` fence and retry.
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if fence:
-        text = fence.group(1).strip()
-    # Prefer a top-level array; fall back to an object.
-    for candidate in (text,):
         try:
-            return json.loads(candidate)
+            return json.loads(fence.group(1).strip(), strict=False)
         except ValueError:
             pass
     # Find the first [ ... ] or { ... } span.
@@ -62,7 +64,7 @@ def extract_json(text):
                 depth -= 1
                 if depth == 0:
                     try:
-                        return json.loads(text[start : i + 1])
+                        return json.loads(text[start : i + 1], strict=False)
                     except ValueError:
                         break
     raise ValueError("no JSON found in model reply")
@@ -125,7 +127,7 @@ def pair(items, verdicts):
     return {}
 
 
-def ask(model, rubric, items, name):
+def ask(model, rubric, items, name, fmt=None):
     prompt = (
         f"{rubric}\n\n"
         f"Here is the input batch (a JSON array of {len(items)} items).\n"
@@ -135,7 +137,7 @@ def ask(model, rubric, items, name):
     )
     for attempt in range(3):
         try:
-            return normalize(extract_json(generate(model, prompt)))
+            return normalize(extract_json(generate(model, prompt, fmt=fmt)))
         except Exception as e:  # noqa: BLE001
             print(f"  attempt {attempt + 1} failed for {name}: {e}")
             time.sleep(5)
@@ -150,18 +152,18 @@ def unjudged(cache, items):
     return [it for it in items if cache.get(cache.key(it)) is None]
 
 
-def judge_object(model, rubric, cache, name, batch):
+def judge_object(model, rubric, cache, name, batch, fmt=None):
     key = cache.key(batch)
     verdict = cache.get(key)
     if verdict is not None:
         return verdict, 0
-    verdict = ask(model, rubric, batch, name)
+    verdict = ask(model, rubric, batch, name, fmt)
     if verdict is not None:
         cache.put(key, verdict)
     return verdict, 1
 
 
-def judge_list(model, rubric, cache, name, items):
+def judge_list(model, rubric, cache, name, items, fmt=None):
     """Verdicts for every item that pairs. The second round asks again for the
     items the model dropped or misnamed; any still unpaired are left out."""
     keys = [cache.key(it) for it in items]
@@ -171,7 +173,7 @@ def judge_list(model, rubric, cache, name, items):
         todo = [i for i, v in enumerate(verdicts) if v is None]
         if not todo:
             break
-        reply = ask(model, rubric, [items[i] for i in todo], name)
+        reply = ask(model, rubric, [items[i] for i in todo], name, fmt)
         sent += len(todo)
         if reply is None:
             break
@@ -200,6 +202,8 @@ def main():
         only = sys.argv[sys.argv.index("--only") + 1]
 
     rubric = open(rubric_path).read()
+    schema_path = os.path.splitext(rubric_path)[0] + ".schema.json"
+    fmt = json.load(open(schema_path)) if os.path.exists(schema_path) else None
     os.makedirs(out_dir, exist_ok=True)
     cache = Cache(out_dir, model, rubric)
 
@@ -224,9 +228,9 @@ def main():
     for name, items in loaded.items():
         out_path = os.path.join(out_dir, name)
         if isinstance(items, list):
-            verdicts, n = judge_list(model, rubric, cache, name, items)
+            verdicts, n = judge_list(model, rubric, cache, name, items, fmt)
         else:
-            verdicts, n = judge_object(model, rubric, cache, name, items)
+            verdicts, n = judge_object(model, rubric, cache, name, items, fmt)
         sent += n
         if verdicts is None:
             print(f"FAILED {name}: no verdict")

@@ -14,13 +14,29 @@ PROJECTS = os.path.join(HOME, ".claude", "projects")
 
 # One pipeline definition: `make judge` and the bakeoff must share these, or the bakeoff measures another pipeline.
 MIN_CONF = 0.3
-TRIAGE_BATCH = 60
+TRIAGE_BATCH = 20  # one verdict per item at a few tok/s; larger overruns the request timeout
 JUDGE_BATCH = 25
+JUDGE_BUDGET_CHARS = 480_000  # judge items embed the full window; pack by size (~4 chars/token, room under a 200k-token model) so a giant window never overflows and outliers land alone
 
 
 def kept(triage, min_conf=MIN_CONF):
     """The production keep predicate: a truthy is_correction at or above min_conf."""
     return bool(triage.get("is_correction")) and float(triage.get("confidence") or 0) >= min_conf
+
+
+def pack_by_budget(items, budget_chars=JUDGE_BUDGET_CHARS):
+    """Group items into batches whose serialized size stays under budget_chars; an item larger than the budget becomes its own batch."""
+    batches, cur, cur_len = [], [], 0
+    for it in items:
+        n = len(json.dumps(it, ensure_ascii=False))
+        if cur and cur_len + n > budget_chars:
+            batches.append(cur)
+            cur, cur_len = [], 0
+        cur.append(it)
+        cur_len += n
+    if cur:
+        batches.append(cur)
+    return batches
 
 
 def _flag_arg(*flags):

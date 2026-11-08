@@ -21,7 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from common import FINDINGS, JUDGE_BATCH, MIN_CONF, ensure_findings_dir, kept, write_jsonl  # noqa: E402
+from common import FINDINGS, MIN_CONF, ensure_findings_dir, kept, pack_by_budget, write_jsonl  # noqa: E402
 
 
 def load_candidates():
@@ -138,7 +138,7 @@ def main():
     os.makedirs(judge_dir, exist_ok=True)
     for stale in os.listdir(judge_dir):
         os.remove(os.path.join(judge_dir, stale))
-    batches = [keep[i : i + JUDGE_BATCH] for i in range(0, len(keep), JUDGE_BATCH)]
+    batches = pack_by_budget(keep)
     for i, batch in enumerate(batches):
         with open(os.path.join(judge_dir, f"batch_{i:03d}.json"), "w") as fh:
             json.dump(batch, fh, ensure_ascii=False, indent=1)

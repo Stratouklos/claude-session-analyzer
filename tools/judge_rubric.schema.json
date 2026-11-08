@@ -1,0 +1,29 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string"},
+      "confirmed": {"type": "boolean"},
+      "class": {"type": "string", "enum": ["A", "A-comments", "B"]},
+      "kind": {
+        "type": "string",
+        "enum": [
+          "ignored_instruction", "scope_creep", "over_engineering",
+          "premature_action", "wrong_approach", "incomplete", "bad_assumption",
+          "inefficient_process", "lost_context", "code_comment_quality",
+          "verbosity", "hedging", "wrong_voice", "recap_padding",
+          "false_confidence", "unrequested_summary"
+        ]
+      },
+      "what_claude_did": {"type": "string"},
+      "what_user_wanted": {"type": "string"},
+      "rule_candidate": {"type": "string"},
+      "fixable_by": {"type": "string", "enum": ["rule", "hook", "neither"]},
+      "repeat_after_instruction": {"type": "boolean"},
+      "evidence_quote": {"type": "string"},
+      "confidence": {"type": "number"}
+    },
+    "required": ["id", "confirmed", "class", "kind", "what_claude_did", "what_user_wanted", "rule_candidate", "fixable_by", "repeat_after_instruction", "evidence_quote", "confidence"]
+  }
+}

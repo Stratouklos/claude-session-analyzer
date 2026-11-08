@@ -18,7 +18,9 @@ import uuid
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, REPO)
 
+import judge_batches  # noqa: E402
 import redact  # noqa: E402
 
 WORK = "-Users-x-Code-work"
@@ -444,10 +446,12 @@ class Pipeline(unittest.TestCase):
         ids, _ = self.merge_kept(verdicts, "--min-confidence", "0.5")
         self.assertEqual(ids, {"t:truthy_int", "t:truthy_str"})
 
-    def test_merge_triage_slices_judge_in_at_25(self):
+    def test_merge_triage_packs_judge_in_by_size(self):
+        # judge_in items embed the full window, so they pack by size: tiny empty-window items coalesce into one batch.
         verdicts = [{"id": f"t:{i:03d}", "is_correction": True, "confidence": 0.9} for i in range(51)]
-        _, sizes = self.merge_kept(verdicts)
-        self.assertEqual(sizes, [25, 25, 1])
+        ids, sizes = self.merge_kept(verdicts)
+        self.assertEqual(len(ids), 51)
+        self.assertEqual(sizes, [51])
 
     def test_second_run_judges_only_new_sessions(self):
         self.add_session(WORK)
@@ -574,6 +578,29 @@ class Pipeline(unittest.TestCase):
         entries = [json.loads(line) for line in read(copy).splitlines()]
         self.assertIn("a2", [e.get("uuid") for e in entries], "a clean turn between two matches is kept")
         self.assertEqual(redact.findings_in(entries), [])
+
+
+class ExtractJson(unittest.TestCase):
+    def test_fence_inside_a_string_value_does_not_corrupt_valid_json(self):
+        # Regression: a bare JSON array whose string value quotes a ``` fence must parse, not be fence-stripped.
+        want = [{"id": "a", "one_line": "run ```bash\nmake\n``` first"}]
+        self.assertEqual(judge_batches.extract_json(json.dumps(want)), want)
+
+    def test_prose_wrapped_fenced_json_still_parses(self):
+        self.assertEqual(judge_batches.extract_json('Here:\n```json\n[{"id": "a"}]\n```\n'), [{"id": "a"}])
+
+
+class PackByBudget(unittest.TestCase):
+    def test_small_items_coalesce(self):
+        import common
+        items = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+        self.assertEqual(common.pack_by_budget(items, 10_000), [items])
+
+    def test_an_oversize_item_becomes_its_own_batch(self):
+        import common
+        big = {"id": "big", "w": "x" * 2000}
+        batches = common.pack_by_budget([{"id": "a"}, big, {"id": "b"}], 500)
+        self.assertEqual([[m["id"] for m in b] for b in batches], [["a"], ["big"], ["b"]])
 
 
 if __name__ == "__main__":

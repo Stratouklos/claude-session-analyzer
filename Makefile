@@ -7,11 +7,17 @@
 # Variables:
 #   MODEL        model for the judging passes: name, ollama:<name> or claude:<alias>
 #                (default minimax-m3:cloud; a :cloud model needs ALLOW_CLOUD=1)
+#   JUDGE_MODEL  model for the judge pass only (defaults to MODEL); its items embed
+#                the full window, so use a large-context model there
+#   COMMENT_MODEL model for the comment pass only (defaults to MODEL); a local 7B
+#                cannot tell a why-comment from a what-comment, so use a stronger one
 #   MODELS       space-separated models for `make bakeoff` (no default)
 #   CHAT_EXPORT  path to an unzipped claude.ai export, if you have one (optional)
 #   PY           python3
 
 MODEL ?= minimax-m3:cloud
+JUDGE_MODEL ?= $(MODEL)
+COMMENT_MODEL ?= $(MODEL)
 MODELS ?=
 PY    ?= python3
 F     := findings
@@ -127,7 +133,7 @@ $(F)/judge_in/.done: $(F)/triaged.jsonl
 	@touch $@
 
 $(F)/judge_out/.done: $(F)/judge_in/.done
-	$(PY) judge_batches.py $(MODEL) $(F)/judge_in $(F)/judge_out $(T)/judge_rubric.md
+	$(PY) judge_batches.py $(JUDGE_MODEL) $(F)/judge_in $(F)/judge_out $(T)/judge_rubric.md
 	@touch $@
 
 $(F)/comment_in/.done: $(F)/code_comments.jsonl
@@ -135,7 +141,7 @@ $(F)/comment_in/.done: $(F)/code_comments.jsonl
 	@touch $@
 
 $(F)/comment_out/.done: $(F)/comment_in/.done
-	$(PY) judge_batches.py $(MODEL) $(F)/comment_in $(F)/comment_out $(T)/comment_rubric.md
+	$(PY) judge_batches.py $(COMMENT_MODEL) $(F)/comment_in $(F)/comment_out $(T)/comment_rubric.md
 	@touch $@
 
 $(F)/comment_summary.json: $(F)/comment_out/.done

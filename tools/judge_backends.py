@@ -44,23 +44,33 @@ def guard_cloud(model):
         )
 
 
-def generate(model, prompt, timeout=900):
+def generate(model, prompt, timeout=900, fmt=None):
     backend, name = split_model(model)
     if backend == "claude":
         return _generate_claude(name, prompt, timeout)
-    return _generate_ollama(name, prompt, timeout)
+    return _generate_ollama(name, prompt, timeout, fmt)
 
 
-def _generate_ollama(name, prompt, timeout):
+def _generate_ollama(name, prompt, timeout, fmt=None):
     host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-    payload = {"model": name, "prompt": prompt, "stream": False}
+    # Size the context to the prompt so Ollama never truncates a large batch, but keep a floor for small ones and a cap so a local model is not asked for more than it can hold.
+    floor = int(os.environ.get("OLLAMA_NUM_CTX", "16384"))
+    cap = int(os.environ.get("OLLAMA_NUM_CTX_MAX", "262144"))
+    num_ctx = min(cap, max(floor, len(prompt) // 4 + 8192))
+    payload = {"model": name, "prompt": prompt, "stream": False, "options": {"num_ctx": num_ctx}}
+    if fmt is not None:
+        payload["format"] = fmt  # constrain output to a schema so a weak model cannot emit unescaped JSON
     req = urllib.request.Request(
         f"{host}/api/generate",
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read()).get("response", "")
+        body = json.loads(resp.read())
+    # Ollama returns HTTP 200 with an {"error": ...} body (OOM, context overflow); surface it, never treat it as an empty reply.
+    if body.get("error"):
+        raise RuntimeError(f"ollama error: {str(body['error'])[:300]}")
+    return body.get("response", "")
 
 
 def _check_claude_version():

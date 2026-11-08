@@ -1,0 +1,13 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string"},
+      "verdict": {"type": "string", "enum": ["what_not_why", "unstated_premise", "verbose", "stale_narration", "good"]},
+      "why": {"type": "string"},
+      "suggested": {"type": "string"}
+    },
+    "required": ["id", "verdict", "why", "suggested"]
+  }
+}
